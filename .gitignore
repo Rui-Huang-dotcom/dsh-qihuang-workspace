@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+
+local-data/
+
+# Generated build files
+dist/
+
+# Local reference materials
+《伤寒论》条文.pdf

@@ -1,0 +1,14 @@
+import {test} from 'node:test';import {strict as assert} from 'node:assert';import {migrateStudy} from '../public/study-state.js';import {exportStudy,previewStudyImport} from '../public/study-backup.js';import {passages} from '../public/passages.js';
+test('preview is non-mutating, merge is deduplicated, malformed backup rejected',()=>{
+ const current=migrateStudy({});const other=migrateStudy({history:[{date:'test',answer:'太阳',distance:1,total:10,passageId:'ty-001'}]});const raw=exportStudy(other);const preview=previewStudyImport(raw,current,passages);assert.equal(current.dictations.length,0);assert.equal(preview.newDictations,1);assert.equal(previewStudyImport(raw,preview.next,passages).newDictations,0);assert.throws(()=>previewStudyImport(raw.replace('太阳','太阳'.repeat(3000)),current,passages));
+});
+test('imports version 1 backups without replacing settings',()=>{const current=migrateStudy({});current.settings.newCount=4;const raw=JSON.stringify({format:'qihuang-backup',version:1,history:[]});assert.equal(previewStudyImport(raw,current,passages).next.settings.newCount,4)});
+test('fresh installations restore settings and last position; configured installations keep theirs',()=>{
+ const source=migrateStudy({});source.settings.newCount=7;source.settings.reviewCount=4;source.settings.hint='first';source.lastPassage='ty-006';const raw=exportStudy(source);const fresh=migrateStudy({});const preview=previewStudyImport(raw,fresh,passages);assert.equal(preview.restoreSettings,true);assert.equal(preview.next.settings.newCount,7);assert.equal(preview.next.lastPassage,'ty-006');const existing=migrateStudy({});existing.settingsCustomized=true;existing.settings.newCount=1;const merge=previewStudyImport(raw,existing,passages);assert.equal(merge.restoreSettings,false);assert.equal(merge.next.settings.newCount,1);
+});
+test('fresh restore retains a valid unfinished session but does not replace an existing one',async()=>{
+ const {startSession,recordAssessment}=await import('../public/study-state.js');const {localDay}=await import('../public/plan.js');const day=localDay(),original=recordAssessment(startSession(migrateStudy({}),passages,day),'remembered');const raw=exportStudy(original),fresh=migrateStudy({});const result=previewStudyImport(raw,fresh,passages);assert.equal(result.restoreSession,true);assert.equal(result.next.session.index,1);assert.equal(result.next.session.queue[1].id,'ty-002');const existing=startSession(migrateStudy({}),passages,day);const merged=previewStudyImport(raw,existing,passages);assert.equal(merged.restoreSession,false);assert.equal(merged.next.session.index,0);
+});
+test('backup from another text edition cannot be merged into the current edition',()=>{
+ const s=migrateStudy({});const raw=exportStudy(s,'pdf-hash');assert.throws(()=>previewStudyImport(raw,s,passages,'builtin'),/其他经典版本/);assert.doesNotThrow(()=>previewStudyImport(raw,s,passages,'pdf-hash'));
+});
