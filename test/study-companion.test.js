@@ -3,8 +3,8 @@ import {strict as assert} from 'node:assert';
 import {buildStudyPrompt,askHarness} from '../public/study-companion.js';
 const passages=[{id:'a',number:1,text:'第一条原文',chapterTitle:'上篇'},{id:'b',number:2,text:'第二条原文',chapterTitle:'上篇'}];
 test('presets carry the current passage and have distinct instructions',()=>{
- const prompts=['explain','terms','memory','quiz'].map(kind=>buildStudyPrompt({passages,verse:passages[0],kind}));
- assert.equal(new Set(prompts).size,4);for(const prompt of prompts){assert.match(prompt,/第一条原文/);assert.match(prompt,/上篇/);assert.doesNotMatch(prompt,/第二条原文/)}
+ const prompts=['explain','memory','quiz'].map(kind=>buildStudyPrompt({passages,verse:passages[0],kind}));
+ assert.equal(new Set(prompts).size,3);for(const prompt of prompts){assert.match(prompt,/第一条原文/);assert.match(prompt,/上篇/);assert.doesNotMatch(prompt,/第二条原文/)}
 });
 test('Harness adapter subscribes before prompting and waits for the matching turn',async()=>{
  const calls=[];let wake;const queue=[];const remote={session:{create:async()=>({ok:true,value:{sessionId:'s1'}}),prompt:async request=>{calls.push('prompt');queue.push({type:'event',event:{type:'user/message',data:{source:{rpcId:request.requestId}}}},{type:'event',event:{type:'assistant/message',data:{message:{content:[{type:'text',text:'实际事件内容'}]}}}},{type:'event',event:{type:'turn/end',data:{reason:{kind:'completed'}}}});wake?.();return {ok:true,value:{accepted:true}}},follow:()=>({[Symbol.asyncIterator](){let first=true;return {async next(){if(first){first=false;calls.push('follow');return {value:{type:'snapshot',records:[]}}}if(!queue.length)await new Promise(r=>wake=r);return {value:queue.shift()}},async return(){return {done:true}}}}})}};

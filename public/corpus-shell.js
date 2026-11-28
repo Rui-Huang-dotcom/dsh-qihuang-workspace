@@ -22,7 +22,7 @@ export function createCorpusShell(React,{storage,passages,chapter,source,Compani
    }
    return createStudyView(React,{passages:list,chapter:active?'伤寒论':chapter,source,save,CompanionPanel,EditionControl,corpusId:active?.id||'builtin'});
   },[active?.id,save]);
-  if(selected==='pdf'&&!corpus)return h('div',{role:'alert'},h('p',null,'本地 PDF 数据缺失或无法读取，已暂停进入学习。原有数据和学习记录未被覆盖，请先备份浏览器数据。'),h('button',{type:'button',onClick:()=>{try{storage.setItem(selectionKey,'sample');setSelected('sample');setSelectionError('')}catch{setSelectionError('无法保存版本选择')}}},'使用内置示例'),selectionError&&h('p',null,selectionError));
-  return h(React.Fragment,null,raw&&!corpus&&h('p',{role:'alert'},'本地 PDF 数据无法读取，原数据未被覆盖；请先备份浏览器数据。'),loaded.readOnly&&h('p',{role:'alert'},'已有数据无法读取，已暂停保存，请先备份浏览器数据。'),h(View,{key:active?.id||'sample',initialState:loaded.state}));
+  if(selected==='pdf'&&!corpus)return h('div',{role:'alert'},h('p',null,'本地 PDF 数据缺失或无法读取，已暂停进入学习。原有数据和学习记录未被覆盖，请先备份本地学习数据。'),h('button',{type:'button',onClick:()=>{try{storage.setItem(selectionKey,'sample');setSelected('sample');setSelectionError('')}catch{setSelectionError('无法保存版本选择')}}},'使用内置示例'),selectionError&&h('p',null,selectionError));
+  return h(React.Fragment,null,raw&&!corpus&&h('p',{role:'alert'},'本地 PDF 数据无法读取，原数据未被覆盖；请先备份本地学习数据。'),loaded.readOnly&&h('p',{role:'alert'},'已有数据无法读取，已暂停保存，请先备份本地学习数据。'),h(View,{key:active?.id||'sample',initialState:loaded.state}));
  };
 }
