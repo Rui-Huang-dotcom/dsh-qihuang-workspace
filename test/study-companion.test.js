@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {buildStudyPrompt,askHarness} from '../public/study-companion.js';
+import {buildStudyPrompt,askHarness,deepSeekUrl} from '../public/study-companion.js';
 const passages=[{id:'a',number:1,text:'第一条原文',chapterTitle:'上篇'},{id:'b',number:2,text:'第二条原文',chapterTitle:'上篇'}];
 test('presets carry the current passage and have distinct instructions',()=>{
- const prompts=['explain','memory','quiz'].map(kind=>buildStudyPrompt({passages,verse:passages[0],kind}));
- assert.equal(new Set(prompts).size,3);for(const prompt of prompts){assert.match(prompt,/第一条原文/);assert.match(prompt,/上篇/);assert.doesNotMatch(prompt,/第二条原文/)}
+ const prompts=['explain','memory','quiz','guide','scenario'].map(kind=>buildStudyPrompt({passages,verse:passages[0],kind}));
+ assert.equal(new Set(prompts).size,5);for(const prompt of prompts){assert.match(prompt,/第一条原文/);assert.match(prompt,/上篇/);assert.doesNotMatch(prompt,/第二条原文/);const url=new URL(deepSeekUrl(prompt));assert.equal(url.origin,'https://chat.deepseek.com');assert.equal(url.searchParams.get('q'),prompt);assert.equal(url.searchParams.get('autosend'),'1')}
 });
 test('Harness adapter subscribes before prompting and waits for the matching turn',async()=>{
  const calls=[];let wake;const queue=[];const remote={session:{create:async()=>({ok:true,value:{sessionId:'s1'}}),prompt:async request=>{calls.push('prompt');queue.push({type:'event',event:{type:'user/message',data:{source:{rpcId:request.requestId}}}},{type:'event',event:{type:'assistant/message',data:{message:{content:[{type:'text',text:'实际事件内容'}]}}}},{type:'event',event:{type:'turn/end',data:{reason:{kind:'completed'}}}});wake?.();return {ok:true,value:{accepted:true}}},follow:()=>({[Symbol.asyncIterator](){let first=true;return {async next(){if(first){first=false;calls.push('follow');return {value:{type:'snapshot',records:[]}}}if(!queue.length)await new Promise(r=>wake=r);return {value:queue.shift()}},async return(){return {done:true}}}}})}};
@@ -30,4 +30,8 @@ test('adjacent questions use the selected edition and explicitly report missing 
  const current=buildStudyPrompt({passages,verse:passages[0],kind:'free',question:'和下一条有什么区别？'});assert.match(current,/第二条原文/);
  const missing=buildStudyPrompt({passages,verse:passages[0],kind:'free',question:'上一条是什么？'});assert.match(missing,/没有对应条文/);
  assert.throws(()=>buildStudyPrompt({passages,verse:{id:'other'},kind:'explain'}));
+});
+test('cancelled waiting cannot deliver an event that arrives after cancellation',async()=>{
+ let deliver,waiting;const ready=new Promise(resolve=>waiting=resolve);const signal=new AbortController();const remote={session:{create:async()=>({ok:true,value:{sessionId:'s'}}),prompt:async()=>({ok:true}),follow:()=>({[Symbol.asyncIterator](){let first=true;return {next:async()=>{if(first){first=false;return {value:{type:'snapshot',records:[]}}}waiting();return new Promise(resolve=>deliver=resolve)},return:async()=>({done:true})}}})}};
+ const result=askHarness(remote,null,'问题','r',signal.signal,()=>{});await ready;signal.abort();deliver({value:{type:'event',event:{type:'turn/end',data:{reason:{kind:'completed'}}}}});await assert.rejects(result,error=>error.name==='AbortError');
 });

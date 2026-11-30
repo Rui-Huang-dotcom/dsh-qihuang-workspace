@@ -15,11 +15,16 @@ test('two new passages, retry, next-day review and undo keep consistent progress
  assert.equal(s.reviews.find(r=>r.day==='2026-11-26').due,'2026-11-29');
  s=recordAssessment(s,'uncertain',new Date(2026,10,26,10,1));assert.equal(s.reviews.find(r=>r.day==='2026-11-26'&&r.passageId==='ty-002').due,'2026-11-27');
 });
-test('a single passage can be forgotten repeatedly and remain available after reload',async()=>{
+test('forgotten passage stops after two retries even after reload and remains due tomorrow',async()=>{
  const {loadStudy,saveStudy}=await import('../public/study-storage.js');const data=new Map(),store={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
  let s=migrateStudy({});s.settings.newCount=1;s=startSession(s,passages,'2026-11-25');
- for(let i=0;i<3;i++){s=recordAssessment(s,'forgot',new Date(2026,10,25,10,i));assert.equal(s.session.queue[s.session.index].kind,'retry');assert.equal(saveStudy(store,s,passages),true);s=loadStudy(store,passages).state;assert.equal(s.session.completed,false)}
- s=recordAssessment(s,'remembered',new Date(2026,10,25,10,4));assert.equal(s.session.completed,true);assert.equal(dailyTasks(s,passages,'2026-11-25').done.size,1);
+ for(let i=0;i<3;i++){s=recordAssessment(s,'forgot',new Date(2026,10,25,10,i));assert.equal(saveStudy(store,s,passages),true);s=loadStudy(store,passages).state;if(i<2){assert.equal(s.session.queue[s.session.index].kind,'retry');assert.equal(dailyTasks(s,passages,'2026-11-25').done.size,0)}else assert.equal(s.session.completed,true)}
+ const tasks=dailyTasks(s,passages,'2026-11-25');assert.equal(tasks.done.size,1);assert.equal(tasks.retryIds.size,0);assert.equal(tasks.needsWork.size,1);assert.equal(s.reviews[0].due,'2026-11-26');assert.equal(startSession(s,passages,'2026-11-25').session.completed,true);
+ s=undoAssessment(s);assert.equal(dailyTasks(s,passages,'2026-11-25').retryIds.size,1);assert.equal(s.session.completed,false);
+});
+test('old repeated retry queue is deduplicated and capped based on history',()=>{
+ let s=migrateStudy({});s.settings.newCount=1;s=startSession(s,passages,'2026-11-25');s=recordAssessment(s,'forgot',new Date(2026,10,25,10));s.session.queue.push({...s.session.queue.at(-1)});s=startSession(s,passages,'2026-11-25');assert.equal(s.session.queue.slice(s.session.index).length,1);
+ s=recordAssessment(s,'uncertain',new Date(2026,10,25,10,1));assert.equal(s.session.completed,true);assert.equal(dailyTasks(s,passages,'2026-11-25').done.size,1);assert.equal(s.reviews[0].due,'2026-11-26');
 });
 test('overdue reviews respect the daily cap and prioritize the oldest due date',()=>{
  let s=migrateStudy({});s.settings.newCount=0;s.settings.reviewCount=2;s.reviews=[
@@ -68,4 +73,11 @@ test('practice evaluations are saved separately, included in backups, and undoab
 });
 test('random assessment and undo preserve existing formal review history and due dates',()=>{
  const day='2026-11-25';let s=migrateStudy({});s.reviews=[{passageId:'ty-001',day:'2026-11-20',rating:'remembered',updatedAt:'2026-11-20T12:00:00Z',due:'2026-11-27'}];s.session={day,mode:'random',queue:[{id:'ty-001',kind:'review'}],index:0,completed:false,undo:null};const before=JSON.stringify(s.reviews);s=recordAssessment(s,'forgot',new Date(2026,10,25,12));assert.equal(JSON.stringify(s.reviews),before);assert.equal(s.practiceHistory.length,1);s=undoAssessment(s);assert.equal(JSON.stringify(s.reviews),before);assert.equal(s.practiceHistory.length,0);
+});
+test('backup restores retry history and cannot reset the retry cap',async()=>{
+ const {exportStudy,previewStudyImport}=await import('../public/study-backup.js');let s=migrateStudy({});s.settings.newCount=1;s=startSession(s,passages,'2026-11-25');s=recordAssessment(s,'forgot',new Date(2026,10,25,10));s=recordAssessment(s,'forgot',new Date(2026,10,25,10,1));
+ let restored=previewStudyImport(exportStudy(s),migrateStudy({}),passages).next;assert.equal(restored.assessmentHistory.length,2);assert.equal(dailyTasks(restored,passages,'2026-11-25').retryIds.size,1);restored=startSession(restored,passages,'2026-11-25');restored=recordAssessment(restored,'forgot',new Date(2026,10,25,10,2));assert.equal(restored.session.completed,true);assert.equal(dailyTasks(restored,passages,'2026-11-25').needsWork.size,1);
+});
+test('old review without event history is counted when retried',()=>{
+ let s=migrateStudy({});s.settings.newCount=1;s.reviews=[{passageId:'ty-001',day:'2026-11-25',rating:'forgot',updatedAt:'2026-11-25T01:00:00Z',due:'2026-11-26',kind:'new'}];s=startSession(s,passages,'2026-11-25');s=recordAssessment(s,'forgot',new Date(2026,10,25,10));assert.equal(s.assessmentHistory.length,2);s=recordAssessment(s,'forgot',new Date(2026,10,25,10,1));assert.equal(s.session.completed,true);assert.equal(dailyTasks(s,passages,'2026-11-25').needsWork.size,1);
 });

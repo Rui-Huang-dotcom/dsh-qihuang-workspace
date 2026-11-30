@@ -1,5 +1,5 @@
 import {validPlan} from './plan.js';
-const MAX_IMPORT_BYTES = 2_000_000;
+const MAX_IMPORT_BYTES = 16_000_000;
 export function parseBackup(raw, passages) {
  if (new TextEncoder().encode(raw).length > MAX_IMPORT_BYTES) throw Error('备份文件过大');
  const value=JSON.parse(raw);

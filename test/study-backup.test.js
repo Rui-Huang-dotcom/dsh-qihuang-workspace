@@ -12,3 +12,6 @@ test('fresh restore retains a valid unfinished session but does not replace an e
 test('backup from another text edition cannot be merged into the current edition',()=>{
  const s=migrateStudy({});const raw=exportStudy(s,'pdf-hash');assert.throws(()=>previewStudyImport(raw,s,passages,'builtin'),/其他经典版本/);assert.doesNotThrow(()=>previewStudyImport(raw,s,passages,'pdf-hash'));
 });
+test('backup preserves review intervals and supports larger valid exports',()=>{
+ const source=migrateStudy({});source.reviews=[{passageId:'ty-001',day:'2026-11-25',rating:'remembered',updatedAt:'2026-11-25T00:00:00.000Z',due:'2026-11-28',interval:3}];source.assessmentHistory=[{...source.reviews[0],id:'review-1'}];source.dictations=Array.from({length:430},(_,i)=>({date:String(i),answer:'字'.repeat(2000),distance:1,total:2000}));const raw=exportStudy(source);assert.ok(new TextEncoder().encode(raw).length>2_000_000);const restored=previewStudyImport(raw,migrateStudy({}),passages).next;assert.equal(restored.reviews[0].interval,3);assert.equal(restored.assessmentHistory[0].interval,3);assert.equal(restored.dictations.length,430);
+});
